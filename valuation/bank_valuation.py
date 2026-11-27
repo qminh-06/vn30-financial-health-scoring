@@ -21,6 +21,8 @@ def calculate_cost_of_equity(rf: float = 0.045, beta: float = 0.85, erp: float =
     - beta: Hệ số beta của VCB (VCB thường biến động thấp hơn thị trường chung ~ 0.8 - 0.9).
     - erp: Phần bù rủi ro vốn cổ phần (Equity Risk Premium ~ 7.5% - 8.5%).
     """
+    if rf < 0 or beta < 0 or erp < 0:
+        raise ValueError("rf, beta, and erp must be non-negative")
     return rf + beta * erp
 
 
@@ -30,6 +32,8 @@ def calculate_fair_pb(roe: float, cost_of_equity: float, growth_rate: float = 0.
     """
     if cost_of_equity <= growth_rate:
         raise ValueError("Cost of equity (Ke) phải lớn hơn tốc độ tăng trưởng dài hạn (g)")
+    if growth_rate < 0:
+        raise ValueError("Growth rate must be non-negative")
     return (roe - growth_rate) / (cost_of_equity - growth_rate)
 
 
@@ -90,6 +94,9 @@ def generate_valuation_scenarios(
     base_roe: float = 0.20,
 ) -> Dict[str, Dict[str, Any]]:
     """Tạo 3 kịch bản định giá (Bear, Base, Bull) cho VCB đến mốc 01/01/2026."""
+    def upside(target_price: float) -> float:
+        return round(((target_price - current_price) / current_price) * 100, 1) if current_price else 0.0
+
     scenarios = {
         "bear": {
             "name": "Kịch bản Thận trọng (Bear)",
@@ -97,15 +104,15 @@ def generate_valuation_scenarios(
             "roe": 0.165,
             "target_pb": 2.3,
             "target_price": round(bvps * 2.3, 0),
-            "upside": round(((bvps * 2.3 - current_price) / current_price) * 100, 1),
+            "upside": upside(bvps * 2.3),
         },
         "base": {
             "name": "Kịch bản Cơ sở (Base)",
             "assumption": "Duy trì vị thế số 1, NIM ổn định ~3.0%, CASA cao, ROE đạt 20.0%",
-            "roe": 0.20,
+            "roe": base_roe,
             "target_pb": 2.8,
             "target_price": round(bvps * 2.8, 0),
-            "upside": round(((bvps * 2.8 - current_price) / current_price) * 100, 1),
+            "upside": upside(bvps * 2.8),
         },
         "bull": {
             "name": "Kịch bản Tích cực (Bull)",
@@ -113,7 +120,7 @@ def generate_valuation_scenarios(
             "roe": 0.23,
             "target_pb": 3.3,
             "target_price": round(bvps * 3.3, 0),
-            "upside": round(((bvps * 3.3 - current_price) / current_price) * 100, 1),
+            "upside": upside(bvps * 3.3),
         },
     }
     return scenarios

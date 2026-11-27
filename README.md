@@ -1,138 +1,92 @@
-# VN30 Banking Financial Health Scoring & Strategic Valuation System
-> **Dự án Phân tích Sức khỏe Tài chính, Định giá Chuyên sâu & Cá nhân hóa Khuyến nghị Đầu tư (Case Study: VCB - Vietcombank đến mốc 01/01/2026)**
+# VN30 Banking Financial Health Scoring
 
----
+Project modules for collecting Vietnamese bank statements, calculating auditable
+financial ratios, scoring bank health, optional Gemini explanations, historical
+evaluation, and VCB valuation research.
 
-## 📌 Giới thiệu dự án
+## Pipeline
 
-Hệ thống kết hợp giữa **Phân tích cơ bản định lượng (FA)** theo chuẩn CAMELS, **Mô hình định giá chuyên biệt cho ngân hàng** (Residual Income / Justified P/B & P/B Target), **Phân tích kỹ thuật (TA)** và **AI Explanation (Gemini)** nhằm đưa ra ma trận khuyến nghị đầu tư cá nhân hóa theo từng khẩu vị rủi ro.
-
-### Luồng xử lý tổng thể
-
-```
-BCTC (Quý/Năm) & Giá OHLCV (vnstock)
-                 │
-                 ▼
-       Data Ingestion & Cleaning
-                 │
-                 ├───────────────────────────────┐
-                 ▼                               ▼
-    Banking Ratio Engine & Scoring       Technical Analysis (TA)
-    (CAMELS: Capital, Asset, ROE...)      (SMA, EMA, RSI, MACD)
-                 │                               │
-                 ▼                               ▼
-      Bank Valuation Module              AI Qualitative Analysis
-    (Justified P/B, Scenarios)           (Gemini Structured Output)
-                 │                               │
-                 └───────────────┬───────────────┘
-                                 ▼
-                 Recommendation Matrix (Cá nhân hóa)
-               (Conservative / Balanced / Growth)
-                                 │
-                                 ▼
-                     Reports & Web Dashboard
-                 (Text Report & Streamlit App)
+```text
+vnstock statements -> ratio_engine.banking -> scoring -> optional Gemini analysis
+                         |                       |
+                         +-> Supabase storage     +-> evaluation
 ```
 
----
+`ratio_engine.compute` contains pure generic company ratio functions.
+`ratio_engine.banking` computes CAMELS-style bank ratios from vnstock statement
+frames. Neither module connects to a service or writes files. Data collection
+and persistence live under `data_ingestion/` and `db/`.
 
-## 🎯 Đối chiếu các Module với Yêu cầu Nghiên cứu
+## Install
 
-| Yêu cầu nghiệp vụ | Module / File phụ trách | Mô tả chi tiết |
-|---|---|---|
-| **Dữ liệu BCTC 3 năm & OHLCV** | `data_ingestion/collect_vcb_data.py` | Lấy tự động BCTC 12 quý (2023 - 2025) và giá daily từ nguồn miễn phí (VCI / TCBS). |
-| **Phân tích FA & Sức khỏe tài chính** | `scoring/score.py`<br>`ratio_engine/compute.py` | Bộ chỉ số chuyên biệt ngành ngân hàng: ETA, LDR, NIM, ROE, CIR, Lãi dự thu/Tổng tài sản. |
-| **Định giá & Kịch bản** | `valuation/bank_valuation.py` | Định giá chuyên biệt cho bank bằng Justified P/B (Residual Income) & Target P/B với 3 kịch bản: Thận trọng (79.3k), Cơ sở (96.6k), Tích cực (113.8k). |
-| **Phân tích Kỹ thuật (TA)** | `analysis/ta_module.py` | Xác định xu hướng MA (SMA20/50/200, EMA20), đo động lượng RSI14, tín hiệu phân kỳ MACD. |
-| **Cá nhân hóa Khuyến nghị** | `analysis/recommendation_matrix.py` | Khuyến nghị hành động & phân bổ danh mục theo 3 khẩu vị: Thận trọng (Bảo toàn vốn), Cân bằng (GARP), Tăng trưởng (Momentum). |
-| **AI Giải thích định tính** | `ai_analysis/analyze.py` | Tích hợp Google Gemini phân tích điểm mạnh, rủi ro, dự báo có cấu trúc JSON (không hallucinate số liệu). |
-| **Báo cáo phân tích** | `reports/vcb_strategic_report_2026.txt`<br>`app_streamlit.py` | Xuất bản báo cáo chiến lược văn bản đầy đủ và giao diện Web Dashboard trực quan tương tác. |
-| **Đánh giá & Kiểm thử** | `evaluation/metrics.py`<br>`tests/` | Đo lường độ chính xác (Accuracy, Precision, Recall, F1, MAE) và hệ thống Unit Test tự động. |
+Use Python 3.10 or newer and install the base dependencies:
 
----
-
-## 📁 Cấu trúc thư mục
-
-```
-vn30-fhs/
-├── ai_analysis/                # Tích hợp LLM Gemini phân tích định tính
-│   └── analyze.py
-├── analysis/                   # Phân tích kỹ thuật & ma trận khuyến nghị
-│   ├── recommendation_matrix.py
-│   └── ta_module.py
-├── app/                        # FastAPI Backend (Production API)
-│   └── main.py
-├── app_streamlit.py            # Streamlit Interactive Web Dashboard
-├── data_ingestion/             # Thu thập BCTC và giá từ vnstock
-│   └── collect_vcb_data.py
-├── db/                         # Kết nối DB & truy vấn dữ liệu
-├── evaluation/                 # Đo lường sai số & validation mô hình
-│   └── metrics.py
-├── ratio_engine/               # Tính toán các tỷ số tài chính ngân hàng
-│   └── compute.py
-├── reports/                    # Báo cáo đầu ra chi tiết
-│   └── vcb_strategic_report_2026.txt
-├── scoring/                    # Thuật toán chấm điểm sức khỏe tài chính
-│   └── score.py
-├── tests/                      # Unit tests cho các module
-├── valuation/                  # Định giá chuyên biệt ngân hàng
-│   └── bank_valuation.py
-├── requirements.txt            # Thư viện phụ thuộc
-└── README.md
-```
-
----
-
-## 🚀 Hướng dẫn Cài đặt & Chạy hệ thống
-
-### 1. Chuẩn bị môi trường
-
-```bash
-# Tạo và kích hoạt virtual environment
+```powershell
 python -m venv .venv
-source .venv/bin/activate       # Trên Linux/macOS
-# .venv\Scripts\Activate.ps1    # Trên Windows PowerShell
-
-# Cài đặt các thư viện phụ thuộc
-pip install -r requirements.txt
-
-# Thiết lập biến môi trường
-cp .env.example .env
-# Điền GEMINI_API_KEY nếu sử dụng tính năng AI Analysis
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-### 2. Thu thập dữ liệu cổ phiếu VCB (BCTC & Giá)
+Set `GEMINI_API_KEY` to enable AI explanations. Set `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` only when using the Supabase persistence helpers.
+Keep `.env` private; it is ignored by Git.
 
-```bash
-python data_ingestion/collect_vcb_data.py
-```
-*Dữ liệu sẽ được lưu tự động vào `data/vcb/` để phục vụ phân tích offline & tái lập kết quả.*
+For optional retrieval augmented analysis backed by PostgreSQL/pgvector, install
+`requirements-rag.txt`, configure `DATABASE_URL`, `OPENAI_API_KEY`, and set
+`RAG_ENABLED=true`. Without RAG enabled, the API has no vector database
+dependency at runtime. Build or refresh the local Markdown index with
+`python -m RAG.build_index` after PostgreSQL/pgvector is available.
 
-### 3. Khởi chạy Web Dashboard tương tác (Streamlit)
+## Run
 
-Xem báo cáo trực quan với đầy đủ biểu đồ, kịch bản định giá và lựa chọn khẩu vị rủi ro:
+Start the API:
 
-```bash
-streamlit run app_streamlit.py
-```
-Truy cập trình duyệt tại: `http://localhost:8501`
-
-### 4. Khởi chạy FastAPI Backend
-
-```bash
+```powershell
 uvicorn app.main:app --reload
 ```
-- API Docs Swagger: `http://localhost:8000/docs`
-- Health check: `http://localhost:8000/health`
 
-### 5. Chạy Unit Tests
+The health endpoint is `GET /health`; API documentation is available at
+`/docs`. `POST /analyze` accepts one bank period:
 
-```bash
-pytest -v
+```json
+{
+  "symbol": "VCB",
+  "period_id": "2025-Q4",
+  "include_ai": false
+}
 ```
 
----
+The request reads ratios from Supabase, scores them, and returns an optional AI
+explanation. `GET /banks`, `GET /periods`, `GET /banks/{symbol}/ratios`, and
+`GET /ranking` expose the stored bank data.
 
-## ⚖️ Tuyên bố miễn trừ trách nhiệm (Disclaimer)
+Collect VCB statements and daily prices with
+`python data_ingestion/collect_vcb_data.py`. The collector writes CSV files
+under `data/vcb/` by default. Use the `VN30_*` environment variables in `.env`
+to change ticker, date range, or output folder.
 
-Báo cáo và các công cụ trong dự án này được phát triển phục vụ mục đích **nghiên cứu học thuật và phân tích dữ liệu tài chính tự động**. Mọi thông tin dự báo, định giá và khuyến nghị trong hệ thống không cấu thành lời mời hay khuyến nghị đầu tư chứng khoán cho bất kỳ cá nhân hay tổ chức nào.
+The bank-wide pipeline can be started explicitly with
+`python -m data_ingestion.bank_pipeline`. Configure `VN30_BANKS` and
+`VN30_PERIODS` as comma-separated values; it requires Supabase credentials.
+
+## Modules
+
+- `ratio_engine/`: pure generic and bank-specific calculations.
+- `scoring/`: deterministic CAMELS-style bank health score.
+- `ai_analysis/`: Gemini structured explanation; never computes the score.
+- `RAG/`: optional pgvector retrieval and the ratio benchmark knowledge base.
+- `valuation/`, `analysis/`: bank valuation scenarios, technical indicators, and
+  research recommendation helpers.
+- `data_ingestion/`, `db/`: collection and Supabase persistence/access.
+- `evaluation/`: historical classification and score metrics.
+- `tests/`: existing unit tests.
+
+The previous Streamlit page and text report contained fixed illustrative values
+and did not use the live pipeline, so they were removed. The RAG notebook's
+reusable indexing steps are now available as `RAG/build_index.py`.
+
+## Scope note
+
+Financial figures and valuation outputs depend on their input data and
+assumptions. The research modules do not provide personalized investment advice.

@@ -10,30 +10,28 @@ Collect:
 Compatible with vnstock v6.
 """
 
-import sys
+import os
 from pathlib import Path
 
-import pandas as pd
 from dotenv import load_dotenv
 
 # Resolve project root
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.append(str(PROJECT_ROOT))
 load_dotenv(PROJECT_ROOT / ".env")
 
 from vnstock import Fundamental, Market
 
-DATA_DIR = PROJECT_ROOT / "data" / "vcb"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+DATA_DIR = Path(os.environ.get("VN30_DATA_DIR", PROJECT_ROOT / "data" / "vcb"))
 
-SYMBOL = "VCB"
-START_DATE = "2023-01-01"
-END_DATE = "2026-01-01"
+SYMBOL = os.environ.get("VN30_TICKER", "VCB").upper()
+START_DATE = os.environ.get("VN30_START_DATE", "2023-01-01")
+END_DATE = os.environ.get("VN30_END_DATE", "2026-01-01")
 
 
 def save_csv(df, filename):
     """Save DataFrame to CSV."""
     if df is not None and not df.empty:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
         path = DATA_DIR / filename
         df.to_csv(path, index=False, encoding="utf-8-sig")
         print(f"     Saved {len(df)} rows -> {path}")
@@ -49,9 +47,9 @@ def collect_financial_statements():
     finance = Fundamental().equity(SYMBOL)
 
     statements = {
-        "balance_sheet": "vcb_bs",
-        "income_statement": "vcb_is",
-        "cash_flow": "vcb_cf",
+        "balance_sheet": f"{SYMBOL.lower()}_bs",
+        "income_statement": f"{SYMBOL.lower()}_is",
+        "cash_flow": f"{SYMBOL.lower()}_cf",
     }
 
     # Quarterly financial statements
@@ -97,7 +95,7 @@ def collect_historical_price():
             interval="1D",
         )
 
-        save_csv(df_price, "vcb_price_daily.csv")
+        save_csv(df_price, f"{SYMBOL.lower()}_price_daily.csv")
 
         if df_price is not None and not df_price.empty:
             return df_price

@@ -4,7 +4,7 @@ import pandas as pd
 from dotenv import load_dotenv
 from supabase import create_client
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=True)
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 # KET NOI (lazy - chi tao client khi lan dau can dung, khong tao ngay luc import)
 _supabase_client = None

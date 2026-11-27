@@ -51,22 +51,42 @@ def _configure():
     genai.configure(api_key=api_key)
 
 
-def build_bank_prompt(symbol: str, ratios_history: Dict[str, Any]) -> str:
+def build_bank_prompt(symbol: str, ratios_history: Dict[str, Any], rag_context: str = "") -> str:
+    context = f"\n\nNgưỡng tham chiếu có trích nguồn:\n{rag_context}" if rag_context else ""
     return (
         BANKING_SYSTEM_INSTRUCTIONS
         + f"\n\nNgân hàng: {symbol}\n"
         + "Dữ liệu chỉ số tài chính theo kỳ:\n"
         + json.dumps(ratios_history, ensure_ascii=False, indent=2)
+        + context
     )
 
 
-def analyze_bank(symbol: str, ratios_history: Dict[str, Any], model_name: Optional[str] = None) -> Dict[str, Any]:
+def analyze_bank(
+    symbol: str,
+    ratios_history: Dict[str, Any],
+    model_name: Optional[str] = None,
+    use_rag: Optional[bool] = None,
+) -> Dict[str, Any]:
     """Gọi Gemini API để phân tích chuỗi chỉ số ngân hàng và trả về kết quả JSON đã parse."""
     _configure()
     model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
     model = genai.GenerativeModel(model_name)
 
-    prompt = build_bank_prompt(symbol, ratios_history)
+    rag_context = ""
+    rag_enabled = use_rag if use_rag is not None else os.environ.get("RAG_ENABLED", "false").lower() == "true"
+    if rag_enabled:
+        try:
+            from RAG.rag_retriever import build_rag_context
+
+            latest_ratios = next(reversed(ratios_history.values()), {})
+            rag_context = build_rag_context(latest_ratios)
+        except Exception as exc:
+            # RAG dependencies and vector storage are optional. AI analysis still works without them.
+            import logging
+            logging.getLogger(__name__).warning("RAG context unavailable: %s", exc)
+
+    prompt = build_bank_prompt(symbol, ratios_history, rag_context)
     response = model.generate_content(
         prompt,
         generation_config={"response_mime_type": "application/json"},

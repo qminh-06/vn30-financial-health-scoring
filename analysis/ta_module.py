@@ -7,13 +7,16 @@ Tính toán các chỉ báo kỹ thuật cốt lõi từ dữ liệu OHLCV:
 4. Mức hỗ trợ & Kháng cự ngắn/trung hạn.
 """
 
-from typing import Dict, Any, Tuple
+from typing import Any
 import pandas as pd
-import numpy as np
 
 
 def compute_ta_indicators(df_price: pd.DataFrame) -> pd.DataFrame:
     """df_price: DataFrame chứa các cột ['time', 'open', 'high', 'low', 'close', 'volume']."""
+    if "close" not in df_price.columns:
+        raise ValueError("Price data must include a 'close' column")
+    if df_price.empty:
+        raise ValueError("Price data is empty")
     df = df_price.copy()
     if "time" in df.columns:
         df["time"] = pd.to_datetime(df["time"])
@@ -46,10 +49,11 @@ def compute_ta_indicators(df_price: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def get_latest_ta_signals(df_indicators: pd.DataFrame) -> Dict[str, Any]:
-    """Trích xuất tín hiệu kỹ thuật tại phiên giao dịch mới nhất (hoặc mốc 01/01/2026)."""
+def get_latest_ta_signals(df_indicators: pd.DataFrame) -> dict[str, Any]:
+    """Extract technical signals from the latest available trading session."""
+    if df_indicators.empty:
+        raise ValueError("Indicator data is empty")
     latest = df_indicators.iloc[-1]
-    prev = df_indicators.iloc[-2] if len(df_indicators) > 1 else latest
 
     close = float(latest["close"])
     sma20 = float(latest["SMA20"]) if not pd.isna(latest["SMA20"]) else None

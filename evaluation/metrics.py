@@ -34,11 +34,18 @@ def derive_ground_truth(ratios_period_n: dict, ratios_period_n_plus_1: dict) -> 
         return "moderate"
 
     # Lấy ROE và NIM
-    roe_n = ratios_period_n.get("ROE") or ratios_period_n.get("ROE_%")
-    roe_next = ratios_period_n_plus_1.get("ROE") or ratios_period_n_plus_1.get("ROE_%")
-
-    nim_n = ratios_period_n.get("NIM") or ratios_period_n.get("NIM_%")
-    nim_next = ratios_period_n_plus_1.get("NIM") or ratios_period_n_plus_1.get("NIM_%")
+    roe_n = ratios_period_n.get("ROE")
+    roe_next = ratios_period_n_plus_1.get("ROE")
+    nim_n = ratios_period_n.get("NIM")
+    nim_next = ratios_period_n_plus_1.get("NIM")
+    if roe_n is None:
+        roe_n = ratios_period_n.get("ROE_%")
+    if roe_next is None:
+        roe_next = ratios_period_n_plus_1.get("ROE_%")
+    if nim_n is None:
+        nim_n = ratios_period_n.get("NIM_%")
+    if nim_next is None:
+        nim_next = ratios_period_n_plus_1.get("NIM_%")
 
     return {
         "trend_actual": calc_trend(roe_n, roe_next),
