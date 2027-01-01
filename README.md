@@ -1,97 +1,92 @@
-# VN30 Financial Health Scoring System
+# VN30 Banking Financial Health Scoring
 
-## Kiến trúc
+Project modules for collecting Vietnamese bank statements, calculating auditable
+financial ratios, scoring bank health, optional Gemini explanations, historical
+evaluation, and VCB valuation research.
 
-```
-BCTC VN30 → Data Cleaning → Database → Financial Ratio Engine
-                                              │
-                          ┌───────────────────┴───────────────────┐
-                          ▼                                       ▼
-                  Scoring Algorithm                          AI Analysis
-                          │                                       │
-                  Financial Health Score                    Explanation
-                          └───────────────────┬───────────────────┘
-                                              ▼
-                                        Final Report
-                                              │
-                                              ▼
-                                  Historical Validation
-                                              │
-                                              ▼
-                                 Accuracy / Precision / Recall / F1 / MAE
-                                              │
-                                              ▼
-                                      Model Improvement
+## Pipeline
+
+```text
+vnstock statements -> ratio_engine.banking -> scoring -> optional Gemini analysis
+                         |                       |
+                         +-> Supabase storage     +-> evaluation
 ```
 
-## Tech Stack & Framework
+`ratio_engine.compute` contains pure generic company ratio functions.
+`ratio_engine.banking` computes CAMELS-style bank ratios from vnstock statement
+frames. Neither module connects to a service or writes files. Data collection
+and persistence live under `data_ingestion/` and `db/`.
 
-| Tầng | Công nghệ | Lý do |
-|---|---|---|
-| Backend / API | Python + FastAPI | Validate input/output bằng Pydantic (khớp yêu cầu AI trả JSON đúng schema để B4 so sánh); tự sinh docs Swagger, tiện demo/bảo vệ; async native cho việc gọi Gemini API |
-| Thu thập dữ liệu | vnstock (Python, miễn phí) | Lấy BCTC/giá CK VN30 trực tiếp từ nguồn (SSI, VCI, TCBS) |
-| Xử lý dữ liệu | pandas, numpy | Tính ratios, YoY growth, CAGR, moving average |
-| Database | PostgreSQL (Supabase free tier) | Lưu BCTC, ratios, dự đoán AI, ground truth, kết quả đánh giá theo năm/doanh nghiệp |
-| AI phân tích | Gemini API (free tier) | Nhận input là ratios đã tính sẵn (không phải BCTC thô), trả JSON có cấu trúc |
-| Đánh giá độ chính xác | scikit-learn, numpy | Accuracy, Precision, Recall, F1, MAE giữa dự đoán AI và ground truth |
-| Frontend / Web report | Streamlit | Streamlit nếu ưu tiên tốc độ (Python thuần) |
-| Deployment | Render/Railway (backend), Vercel hoặc Streamlit Community Cloud (frontend) |  |
+## Install
 
-## Hai phase
+Use Python 3.10 or newer and install the base dependencies:
 
-Hệ thống chạy theo 2 phase tách biệt, dùng chung code tính toán nhưng khác mục đích:
-
-- **Phase 1 - Training/Research**: dùng `evaluation/` để tune `scoring/` (chọn trọng số/threshold) và `ai_analysis/` (chọn prompt) trên dữ liệu lịch sử, chạy benchmark 3 model (ratios-only / ratios+scoring / ratios+scoring+AI). Chạy một lần (hoặc vài lần khi cần tune lại) - không nằm trong runtime production.
-- **Phase 2 - Production**: `app/main.py` - chỉ gọi `ratio_engine` → `scoring` (bản `SCORING_VERSION` đã chốt) → `ai_analysis` (bản `PROMPT_VERSION` đã chốt). **Không import `evaluation/`** vì đánh giá độ chính xác cần dữ liệu "năm sau" thực tế, mà dữ liệu mới nhất thì chưa có.
-
-## Cấu trúc thư mục
-
-| Thư mục | Vai trò | Dùng ở phase |
-|---|---|---|
-| `app/` | FastAPI production app - entry point duy nhất được deploy | Phase 2 |
-| `data_ingestion/` | Lấy BCTC/giá cổ phiếu VN30 (vnstock), làm sạch, chuẩn hóa | Cả 2 |
-| `db/` | Schema & models PostgreSQL (SQLAlchemy) | Cả 2 |
-| `ratio_engine/` | Tính các nhóm chỉ số: Liquidity, Leverage, Profitability, Efficiency, Cash flow | Cả 2 |
-| `scoring/` | Scoring Algorithm - tính Financial Health Score từ ratios (không dùng AI) | Cả 2 |
-| `ai_analysis/` | Gọi Gemini API để phân tích/giải thích từ ratios đã tính, output JSON có cấu trúc | Cả 2 |
-| `evaluation/` | So khớp dự đoán AI/scoring với ground truth năm sau; tính Accuracy/Precision/Recall/F1/MAE; benchmark 3 model | Chỉ Phase 1 |
-| `tests/` | Unit test cho từng module, gồm cả test cho `app/main.py` | Cả 2 |
-| `docs/` | Đề cương, ghi chú thiết kế | - |
-
-
-## Cài đặt
-
-```bash
+```powershell
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env  # điền GEMINI_API_KEY, DATABASE_URL
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-## Chạy Postgres local (tuỳ chọn, dùng Docker)
+Set `GEMINI_API_KEY` to enable AI explanations. Set `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` only when using the Supabase persistence helpers.
+Keep `.env` private; it is ignored by Git.
 
-```bash
-docker compose up -d
-```
-## Chạy production app local
+For optional retrieval augmented analysis backed by PostgreSQL/pgvector, install
+`requirements-rag.txt`, configure `DATABASE_URL`, `OPENAI_API_KEY`, and set
+`RAG_ENABLED=true`. Without RAG enabled, the API has no vector database
+dependency at runtime. Build or refresh the local Markdown index with
+`python -m RAG.build_index` after PostgreSQL/pgvector is available.
 
-```bash
+## Run
+
+Start the API:
+
+```powershell
 uvicorn app.main:app --reload
-# GET  http://localhost:8000/health
-# POST http://localhost:8000/analyze
-```
-## Chạy test
-
-```bash
-pytest
 ```
 
-## Roadmap triển khai
+The health endpoint is `GET /health`; API documentation is available at
+`/docs`. `POST /analyze` accepts one bank period:
 
-1. `data_ingestion` - lấy dữ liệu VN30 qua vnstock, lưu DB
-2. `ratio_engine` - tính ratios theo năm/doanh nghiệp
-3. `scoring` - công thức trọng số → Financial Health Score
-4. `ai_analysis` - prompt + JSON schema cố định theo 5 nhóm chỉ số
-5. `evaluation` - ground truth, metrics, benchmark 3 model
-6. Web report (FastAPI backend + frontend riêng)
+```json
+{
+  "symbol": "VCB",
+  "period_id": "2025-Q4",
+  "include_ai": false
+}
+```
 
+The request reads ratios from Supabase, scores them, and returns an optional AI
+explanation. `GET /banks`, `GET /periods`, `GET /banks/{symbol}/ratios`, and
+`GET /ranking` expose the stored bank data.
+
+Collect VCB statements and daily prices with
+`python data_ingestion/collect_vcb_data.py`. The collector writes CSV files
+under `data/vcb/` by default. Use the `VN30_*` environment variables in `.env`
+to change ticker, date range, or output folder.
+
+The bank-wide pipeline can be started explicitly with
+`python -m data_ingestion.bank_pipeline`. Configure `VN30_BANKS` and
+`VN30_PERIODS` as comma-separated values; it requires Supabase credentials.
+
+## Modules
+
+- `ratio_engine/`: pure generic and bank-specific calculations.
+- `scoring/`: deterministic CAMELS-style bank health score.
+- `ai_analysis/`: Gemini structured explanation; never computes the score.
+- `RAG/`: optional pgvector retrieval and the ratio benchmark knowledge base.
+- `valuation/`, `analysis/`: bank valuation scenarios, technical indicators, and
+  research recommendation helpers.
+- `data_ingestion/`, `db/`: collection and Supabase persistence/access.
+- `evaluation/`: historical classification and score metrics.
+- `tests/`: existing unit tests.
+
+The previous Streamlit page and text report contained fixed illustrative values
+and did not use the live pipeline, so they were removed. The RAG notebook's
+reusable indexing steps are now available as `RAG/build_index.py`.
+
+## Scope note
+
+Financial figures and valuation outputs depend on their input data and
+assumptions. The research modules do not provide personalized investment advice.
