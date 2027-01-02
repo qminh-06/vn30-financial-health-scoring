@@ -3,6 +3,7 @@
 So khớp dự đoán của AI / Scoring với Ground Truth thực tế của ngân hàng ở kỳ tiếp theo.
 """
 
+import math
 from typing import Dict, List
 import numpy as np
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
@@ -26,6 +27,10 @@ def derive_ground_truth(ratios_period_n: dict, ratios_period_n_plus_1: dict) -> 
     def calc_risk(ratios: dict) -> str:
         ldr = ratios.get("LDR", 80.0)
         acc_int = ratios.get("ACCRUED_INT", 1.0)
+        if ldr is None or not math.isfinite(float(ldr)):
+            ldr = 80.0
+        if acc_int is None or not math.isfinite(float(acc_int)):
+            acc_int = 1.0
         # Rủi ro cao nếu căng thẳng thanh khoản hoặc lãi dự thu cao bất thường
         if ldr > 90.0 or acc_int > 1.8:
             return "high"

@@ -5,8 +5,12 @@ Importing this module does not contact vnstock or Supabase. Call
 """
 
 import os
+import logging
 
 from ratio_engine.banking import compute_bank_ratios
+from utils.retry import call_with_retry
+
+logger = logging.getLogger(__name__)
 
 BANKS = {
     "ACB": "Ngân hàng TMCP Á Châu",
@@ -25,9 +29,9 @@ BANKS = {
 }
 
 
-def run_bank_pipeline(symbols: list[str], periods: list[str], source: str = "VCI") -> list[dict]:
+def run_bank_pipeline(symbols: list[str], periods: list[str], source: str = "fhsc") -> list[dict]:
     """Fetch, calculate, and persist bank ratios for the requested periods."""
-    from vnstock import Finance, register_user
+    from vnstock import Fundamental
 
     from db.supabase_loader import (
         insert_all_statement_lines,
@@ -43,17 +47,26 @@ def run_bank_pipeline(symbols: list[str], periods: list[str], source: str = "VCI
     if not periods:
         raise ValueError("At least one period is required")
 
-    register_user()
     seed_all({symbol: BANKS[symbol] for symbol in normalized_symbols}, periods)
     output_rows: list[dict] = []
 
     for symbol in normalized_symbols:
-        finance = Finance(symbol=symbol, source=source)
-        statements = {
-            "balance_sheet": finance.balance_sheet(period="quarter"),
-            "income_statement": finance.income_statement(period="quarter"),
-            "cash_flow": finance.cash_flow(period="quarter"),
-        }
+        equity = Fundamental().equity(symbol)
+        statements = {}
+        try:
+            for statement_name in ("balance_sheet", "income_statement", "cash_flow"):
+                fetch_statement = getattr(equity, statement_name)
+                statements[statement_name] = call_with_retry(
+                    fetch_statement,
+                    period="quarter",
+                    source=source,
+                    company_type="bank",
+                    format="long",
+                    compat="v6",
+                )
+        except Exception as exc:
+            logger.error("Skipping %s after statement retrieval failed: %s", symbol, type(exc).__name__)
+            continue
         balance_sheet = statements["balance_sheet"]
         income_statement = statements["income_statement"]
         seed_line_items_from_statements(statements)
@@ -61,7 +74,7 @@ def run_bank_pipeline(symbols: list[str], periods: list[str], source: str = "VCI
 
         available = [
             period for period in periods
-            if period in balance_sheet.columns and period in income_statement.columns
+            if period in _periods(balance_sheet) and period in _periods(income_statement)
         ]
         for index, period in enumerate(available):
             previous = available[index + 1] if index + 1 < len(available) else None
@@ -79,11 +92,22 @@ def run_bank_pipeline(symbols: list[str], periods: list[str], source: str = "VCI
                 "YOEA_%": ratios["YOEA"],
                 "COF_%": ratios["COF"],
                 "LDR_%": ratios["LDR"],
+                "growth_qoq_%": ratios["GROWTH_QOQ"],
                 "earning_assets_ratio_%": ratios["EARNING_ASSET_RATIO"],
             })
 
     insert_ratios(output_rows)
     return output_rows
+
+
+def _periods(frame) -> set[str]:
+    """Return statement periods from Vnstock v6 long or wide output."""
+    if "report_period" in frame.columns:
+        return set(frame["report_period"].dropna().astype(str))
+    if "period" in frame.columns:
+        return set(frame["period"].dropna().astype(str))
+    metadata = {"item_id", "item_name", "item_value", "id", "item", "name", "order", "level", "unit", "line_code"}
+    return {str(column) for column in frame.columns if str(column) not in metadata}
 
 
 def main() -> None:

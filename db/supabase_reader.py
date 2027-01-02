@@ -15,6 +15,8 @@ def get_bank_ratios_by_period(symbol: str, period_id: str) -> Dict[str, float]:
         .select("ratio_code, ratio_value")
         .eq("symbol", symbol)
         .eq("period_id", period_id)
+        .eq("report_type", "CONSOLIDATED")
+        .eq("is_forecast", False)
         .execute()
     )
     if not res.data:
@@ -30,6 +32,8 @@ def get_bank_ratios_history(symbol: str, periods: Optional[List[str]] = None) ->
         supabase.table("fact_computed_ratios")
         .select("period_id, ratio_code, ratio_value")
         .eq("symbol", symbol)
+        .eq("report_type", "CONSOLIDATED")
+        .eq("is_forecast", False)
     )
     if periods:
         query = query.in_("period_id", periods)
@@ -39,8 +43,7 @@ def get_bank_ratios_history(symbol: str, periods: Optional[List[str]] = None) ->
         return pd.DataFrame()
     
     df = pd.DataFrame(res.data)
-    pivoted = df.pivot(index="period_id", columns="ratio_code", values="ratio_value")
-    return pivoted
+    return df.pivot(index="period_id", columns="ratio_code", values="ratio_value").sort_index()
 
 
 def get_peer_comparison(period_id: str, symbols: Optional[List[str]] = None) -> pd.DataFrame:
@@ -51,6 +54,8 @@ def get_peer_comparison(period_id: str, symbols: Optional[List[str]] = None) -> 
         supabase.table("fact_computed_ratios")
         .select("symbol, ratio_code, ratio_value")
         .eq("period_id", period_id)
+        .eq("report_type", "CONSOLIDATED")
+        .eq("is_forecast", False)
     )
     if symbols:
         query = query.in_("symbol", symbols)

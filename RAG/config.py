@@ -128,7 +128,7 @@ class VectorStoreConfig:
     connection_string: str = field(
         default_factory=lambda: os.environ.get(
             "DATABASE_URL",
-            "postgresql+psycopg2://postgres:postgres@localhost:5432/vn30_fhs",
+            "postgresql+psycopg://postgres:postgres@localhost:5432/vn30_fhs",
         )
     )
 

@@ -28,6 +28,11 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
+The base requirements pin Vnstock generation 6 and `vnstock-oapi` and configure
+the official Vnstock package index. Vnstock 6 requires source credentials issued
+by the data source you choose; configure them locally as described in the
+Vnstock documentation.
+
 Set `GEMINI_API_KEY` to enable AI explanations. Set `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY` only when using the Supabase persistence helpers.
 Keep `.env` private; it is ignored by Git.
@@ -69,6 +74,9 @@ to change ticker, date range, or output folder.
 The bank-wide pipeline can be started explicitly with
 `python -m data_ingestion.bank_pipeline`. Configure `VN30_BANKS` and
 `VN30_PERIODS` as comma-separated values; it requires Supabase credentials.
+
+Install `requirements-ui.txt`, start the API, and launch the data-backed
+dashboard with `streamlit run app_streamlit.py`.
 
 ## Modules
 

@@ -1,7 +1,11 @@
 # Optional dependencies for the pgvector-backed retrieval module.
 -r requirements.txt
+psycopg[binary]>=3.1
 langchain-core>=0.2
 langchain-community>=0.2
 langchain-postgres>=0.0.9
 langchain-openai>=0.1
+langchain-google-genai>=2.0
+langchain-cohere>=0.3
 langchain-text-splitters>=0.2
+sentence-transformers>=3.0
