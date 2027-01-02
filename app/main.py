@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
+import pandas as pd
 from pydantic import BaseModel, Field
 
 from ai_analysis.analyze import PROMPT_VERSION, analyze_bank
@@ -73,6 +74,22 @@ def get_bank_ratios(
         "ratios": ratios,
         "score": compute_bank_health_score(ratios),
     }
+
+
+@app.get("/banks/{symbol}/history")
+def get_bank_history(symbol: str) -> dict[str, Any]:
+    ticker = symbol.upper()
+    history = get_bank_ratios_history(ticker)
+    if history.empty:
+        raise HTTPException(status_code=404, detail=f"No history found for {ticker}")
+    rows = []
+    for period_id, values in history.iterrows():
+        ratios = {
+            str(key): None if pd.isna(value) else float(value)
+            for key, value in values.items()
+        }
+        rows.append({"period_id": str(period_id), "ratios": ratios})
+    return {"symbol": ticker, "history": rows}
 
 
 @app.post("/analyze", response_model=BankHealthResponse)

@@ -108,7 +108,7 @@ def generate_valuation_scenarios(
         },
         "base": {
             "name": "Kịch bản Cơ sở (Base)",
-            "assumption": "Duy trì vị thế số 1, NIM ổn định ~3.0%, CASA cao, ROE đạt 20.0%",
+            "assumption": f"ROE cơ sở giả định {base_roe * 100:.1f}%",
             "roe": base_roe,
             "target_pb": 2.8,
             "target_price": round(bvps * 2.8, 0),

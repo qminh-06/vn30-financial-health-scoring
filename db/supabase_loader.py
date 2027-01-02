@@ -95,9 +95,34 @@ def seed_ratio_catalog():
     supabase.table("dim_ratio_master").upsert(RATIO_CATALOG, on_conflict="ratio_code").execute()
 
 
+def _normalize_statement_frame(df):
+    """Normalize Vnstock v5/v6 long and wide frames to stable metadata names."""
+    renames = {}
+    for source, target in (
+        ("id", "item_id"),
+        ("item_name", "item"),
+        ("name", "item"),
+        ("item_name_en", "item_en"),
+        ("name_en", "item_en"),
+        ("report_period", "period"),
+        ("item_value", "value"),
+    ):
+        if source in df.columns and target not in df.columns:
+            renames[source] = target
+    normalized = df.rename(columns=renames).copy()
+    if "item" not in normalized.columns:
+        normalized["item"] = normalized.get("item_id")
+    if "item_en" not in normalized.columns:
+        normalized["item_en"] = None
+    return normalized
+
+
 def _clean(df):
-    """Bo item_id trung (giu dong dau = dong chinh) va dong khong co item_id."""
-    return df.dropna(subset=["item_id"]).drop_duplicates(subset="item_id", keep="first")
+    """Return one metadata row per VAS item for the dimension table."""
+    normalized = _normalize_statement_frame(df)
+    if "item_id" not in normalized.columns:
+        raise ValueError("Financial statement frame has no item identifier column")
+    return normalized.dropna(subset=["item_id"]).drop_duplicates(subset="item_id", keep="first")
 
 def seed_line_items_from_statements(statements: dict):
     """statements = {"balance_sheet": df, "income_statement": df, "cash_flow": df}.
@@ -151,26 +176,40 @@ def insert_ratios(all_rows: list):
 def insert_all_statement_lines(symbol: str, statements: dict, periods: list):
     unique_rows = {}
     for name, df in statements.items():
-        df = _clean(df)
-        for period in periods:
-            if period not in df.columns:
+        df = _normalize_statement_frame(df)
+        if "item_id" not in df.columns:
+            raise ValueError(f"{name} frame has no item identifier column")
+
+        period_column = "period" if "period" in df.columns else None
+        value_column = "value" if "value" in df.columns else None
+        if period_column and value_column:
+            observations = zip(df["item_id"], df[period_column], df[value_column])
+        else:
+            observations = (
+                (item_id, period, df.at[row_index, period])
+                for row_index, item_id in df["item_id"].items()
+                for period in periods
+                if period in df.columns
+            )
+
+        allowed_periods = set(periods)
+        for item_id, period, amount in observations:
+            period = str(period)
+            if period not in allowed_periods or pd.isna(amount):
                 continue
-            for item_id, amount in zip(df["item_id"], df[period]):
-                if pd.isna(amount):
-                    continue
-                key = (period, item_id)
-                if key in unique_rows:
-                    if unique_rows[key]["amount"] != float(amount):
-                        print(f"  [canh bao] {symbol} {period} {item_id}: gia tri khac nhau giua "f"cac bao cao, giu ban dau tien")
-                    continue
-                unique_rows[key] = {
-                    "symbol": symbol,
-                    "period_id": period,
-                    "report_type": "CONSOLIDATED",
-                    "is_forecast": False,
-                    "item_code": item_id,
-                    "amount": float(amount),
-                }
+            key = (period, item_id)
+            if key in unique_rows:
+                if unique_rows[key]["amount"] != float(amount):
+                    print(f"  [canh bao] {symbol} {period} {item_id}: gia tri khac nhau giua cac bao cao, giu ban dau tien")
+                continue
+            unique_rows[key] = {
+                "symbol": symbol,
+                "period_id": period,
+                "report_type": "CONSOLIDATED",
+                "is_forecast": False,
+                "item_code": item_id,
+                "amount": float(amount),
+            }
     fact_rows = list(unique_rows.values())
     _batch_upsert("fact_financial_statement_details", fact_rows, STATEMENT_CONFLICT)
     print(f"{symbol}: upsert {len(fact_rows)} dong vao fact_financial_statement_details")

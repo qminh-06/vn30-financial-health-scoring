@@ -10,7 +10,8 @@ Quy tắc cốt lõi:
 import json
 import os
 from typing import Dict, Any, Optional
-import google.generativeai as genai
+from google import genai
+from utils.retry import call_with_retry
 
 PROMPT_VERSION = "v2_banking"
 
@@ -44,11 +45,11 @@ CHỈ trả về JSON đúng theo schema sau, không thêm markdown hay bất k�
 """
 
 
-def _configure():
+def _client():
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("Chưa thiết lập biến môi trường GEMINI_API_KEY")
-    genai.configure(api_key=api_key)
+    return genai.Client(api_key=api_key)
 
 
 def build_bank_prompt(symbol: str, ratios_history: Dict[str, Any], rag_context: str = "") -> str:
@@ -69,9 +70,8 @@ def analyze_bank(
     use_rag: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Gọi Gemini API để phân tích chuỗi chỉ số ngân hàng và trả về kết quả JSON đã parse."""
-    _configure()
+    client = _client()
     model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
-    model = genai.GenerativeModel(model_name)
 
     rag_context = ""
     rag_enabled = use_rag if use_rag is not None else os.environ.get("RAG_ENABLED", "false").lower() == "true"
@@ -87,9 +87,11 @@ def analyze_bank(
             logging.getLogger(__name__).warning("RAG context unavailable: %s", exc)
 
     prompt = build_bank_prompt(symbol, ratios_history, rag_context)
-    response = model.generate_content(
-        prompt,
-        generation_config={"response_mime_type": "application/json"},
+    response = call_with_retry(
+        client.models.generate_content,
+        model=model_name,
+        contents=prompt,
+        config={"response_mime_type": "application/json"},
     )
 
     try:

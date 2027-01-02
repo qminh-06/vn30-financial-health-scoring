@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from utils.retry import call_with_retry
 
 # Resolve project root
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -58,7 +59,14 @@ def collect_financial_statements():
 
         try:
             method = getattr(finance, statement)
-            df = method(period="quarter", source="fhsc")
+            df = call_with_retry(
+                method,
+                period="quarter",
+                source="fhsc",
+                company_type="bank",
+                format="long",
+                compat="v6",
+            )
             save_csv(df, f"{filename_prefix}_quarter.csv")
 
         except Exception as e:
@@ -70,7 +78,14 @@ def collect_financial_statements():
 
         try:
             method = getattr(finance, statement)
-            df = method(period="year", source="fhsc")
+            df = call_with_retry(
+                method,
+                period="year",
+                source="fhsc",
+                company_type="bank",
+                format="long",
+                compat="v6",
+            )
             save_csv(df, f"{filename_prefix}_year.csv")
 
         except Exception as e:
@@ -89,7 +104,8 @@ def collect_historical_price():
 
     try:
         market = Market("tcbs")
-        df_price = market.equity(SYMBOL).ohlcv(
+        df_price = call_with_retry(
+            market.equity(SYMBOL).ohlcv,
             start=START_DATE,
             end=END_DATE,
             interval="1D",
